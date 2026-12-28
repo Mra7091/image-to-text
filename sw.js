@@ -1,7 +1,10 @@
 /* Service worker: offline app shell only. Gemini API requests are never cached. */
 
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const CACHE = `i2t-shell-${VERSION}`;
+const SHARE_CACHE = "i2t-share-temp";
+const SHARE_KEY = "./__shared_image__";
+const MAX_SHARED_BYTES = 30 * 1024 * 1024;
 
 const SHELL = [
   "./",
@@ -35,7 +38,11 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith("i2t-shell-") && key !== CACHE)
+            .filter(
+              (key) =>
+                (key.startsWith("i2t-shell-") && key !== CACHE) ||
+                (key.startsWith("i2t-share-temp-") && key !== SHARE_CACHE)
+            )
             .map((key) => caches.delete(key))
         )
       )
@@ -45,9 +52,20 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
+  const url = new URL(request.url);
+
+  // Share target: receive POSTed image from OS, cache temporarily, redirect to extract.
+  if (
+    request.method === "POST" &&
+    url.origin === self.location.origin &&
+    url.searchParams.get("shared") === "1"
+  ) {
+    event.respondWith(handleSharePost(request));
+    return;
+  }
+
   if (request.method !== "GET") return;
 
-  const url = new URL(request.url);
   // Only same-origin static assets are handled here. Calls to Gemini (and any
   // other cross-origin request) go straight to the network and are never cached.
   if (url.origin !== self.location.origin) return;
@@ -94,3 +112,40 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+async function handleSharePost(request) {
+  try {
+    const formData = await request.formData();
+    const imageFile = formData.get("image");
+    if (!imageFile || typeof imageFile === "string") {
+      return Response.redirect("./?action=extract", 303);
+    }
+    const type = String(imageFile.type || "").toLowerCase();
+    const looksLikeImage =
+      type.startsWith("image/") ||
+      /\.(jpe?g|png|webp|bmp|gif|heic|heif|avif)$/i.test(imageFile.name || "");
+    if (!looksLikeImage) {
+      return new Response("فایل ارسال‌شده تصویر نیست.", {
+        status: 400,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+    if (imageFile.size > MAX_SHARED_BYTES) {
+      return new Response("حجم تصویر بیشتر از ۳۰ مگابایت است.", {
+        status: 413,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+    const cache = await caches.open(SHARE_CACHE);
+    const response = new Response(imageFile, {
+      headers: {
+        "Content-Type": type || "application/octet-stream",
+        "X-File-Name": encodeURIComponent(imageFile.name || "shared.png"),
+      },
+    });
+    await cache.put(SHARE_KEY, response);
+    return Response.redirect("./?action=extract&shared=1", 303);
+  } catch {
+    return Response.redirect("./?action=extract", 303);
+  }
+}
