@@ -61,7 +61,15 @@ const el = {
   dropIdle: $("dropIdle"),
   dropPreview: $("dropPreview"),
   previewImg: $("previewImg"),
+  previewFrame: $("previewFrame"),
   previewInfo: $("previewInfo"),
+  cropOverlay: $("cropOverlay"),
+  cropSelection: $("cropSelection"),
+  cropHint: $("cropHint"),
+  cropToggleBtn: $("cropToggleBtn"),
+  applyCropBtn: $("applyCropBtn"),
+  cancelCropBtn: $("cancelCropBtn"),
+  restoreImageBtn: $("restoreImageBtn"),
   removeImageBtn: $("removeImageBtn"),
   changeImageBtn: $("changeImageBtn"),
   cameraBtn: $("cameraBtn"),
@@ -121,6 +129,12 @@ const state = {
   tab: "notes",
   mobileView: "list",
   pendingImage: null,
+  originalImage: null,
+  isCropped: false,
+  cropMode: false,
+  cropRect: null,
+  cropDragging: false,
+  cropStart: null,
   result: null,
   busy: false,
   busyAbort: null,
@@ -133,6 +147,8 @@ const state = {
   testAbort: null,
   confirmResolver: null,
   offlineForced: false,
+  // crop tool state
+  crop: { active: false, startX: 0, startY: 0, width: 0, height: 0, originalSrc: null },
 };
 
 /* ==========================================================================
@@ -1045,6 +1061,11 @@ function setBusyUI(busy) {
   }
   el.removeImageBtn.disabled = busy;
   el.changeImageBtn.disabled = busy;
+  el.cropToggleBtn.disabled = busy || !state.pendingImage;
+  el.applyCropBtn.disabled = busy || !state.cropRect;
+  el.cancelCropBtn.disabled = busy;
+  el.restoreImageBtn.disabled = busy;
+  if (busy && state.cropMode) exitCropMode();
   el.dropzone.style.pointerEvents = busy ? "none" : "";
   updateExtractStatus();
 }
@@ -1112,10 +1133,165 @@ function scheduleResultEdit() {
   }, 500);
 }
 
+/* ==========================================================================
+   crop tool (drag-to-select region on preview, handles object-fit: contain)
+   ========================================================================== */
+
+const MIN_CROP_PX = 24;
+
+function getRenderedImageBounds() {
+  const frameRect = el.previewFrame.getBoundingClientRect();
+  const imgRect = el.previewImg.getBoundingClientRect();
+  const nw = el.previewImg.naturalWidth || 0;
+  const nh = el.previewImg.naturalHeight || 0;
+  if (!nw || !nh || !imgRect.width || !imgRect.height) return null;
+  const scale = Math.min(imgRect.width / nw, imgRect.height / nh);
+  const width = nw * scale;
+  const height = nh * scale;
+  const left = imgRect.left - frameRect.left + (imgRect.width - width) / 2;
+  const top = imgRect.top - frameRect.top + (imgRect.height - height) / 2;
+  return {
+    frameRect,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    scale,
+    naturalWidth: nw,
+    naturalHeight: nh,
+  };
+}
+
+function updateCropToolbar() {
+  const hasImage = Boolean(state.pendingImage);
+  el.cropToggleBtn.hidden = !hasImage || state.cropMode;
+  el.applyCropBtn.hidden = !state.cropMode;
+  el.applyCropBtn.disabled = !state.cropRect || state.busy;
+  el.cancelCropBtn.hidden = !state.cropMode;
+  el.cropHint.hidden = !state.cropMode;
+  el.restoreImageBtn.hidden = !hasImage || !state.isCropped;
+  el.cropOverlay.hidden = !state.cropMode;
+  el.removeImageBtn.hidden = state.cropMode;
+}
+
+function renderCropSelection() {
+  const rect = state.cropRect;
+  if (!rect || rect.width < 2 || rect.height < 2) {
+    el.cropSelection.hidden = true;
+    el.applyCropBtn.disabled = true;
+    return;
+  }
+  el.cropSelection.hidden = false;
+  el.cropSelection.style.left = `${rect.left}px`;
+  el.cropSelection.style.top = `${rect.top}px`;
+  el.cropSelection.style.width = `${rect.width}px`;
+  el.cropSelection.style.height = `${rect.height}px`;
+  el.applyCropBtn.disabled = rect.width < MIN_CROP_PX || rect.height < MIN_CROP_PX || state.busy;
+}
+
+function enterCropMode() {
+  if (state.busy || !state.pendingImage) return;
+  if (state.originalImage && state.isCropped) {
+    el.previewImg.src = state.originalImage.dataUrl;
+  }
+  state.cropMode = true;
+  state.cropRect = null;
+  state.cropDragging = false;
+  state.cropStart = null;
+  updateCropToolbar();
+  renderCropSelection();
+}
+
+function exitCropMode({ restorePreview = true } = {}) {
+  state.cropMode = false;
+  state.cropRect = null;
+  state.cropDragging = false;
+  state.cropStart = null;
+  el.cropSelection.hidden = true;
+  if (restorePreview && state.pendingImage && el.previewImg.src !== state.pendingImage.dataUrl) {
+    el.previewImg.src = state.pendingImage.dataUrl;
+  }
+  updateCropToolbar();
+}
+
+async function applyCropSelection() {
+  if (state.busy || !state.cropRect) return;
+  const sourceData = state.originalImage || state.pendingImage;
+  if (!sourceData) return;
+  const bounds = getRenderedImageBounds();
+  if (!bounds) return;
+
+  const r = state.cropRect;
+  if (r.width < MIN_CROP_PX || r.height < MIN_CROP_PX) {
+    showToast("ناحیهٔ انتخاب‌شده خیلی کوچک است؛ دوباره کادر بکشید.", "info");
+    return;
+  }
+
+  const sx = Math.max(0, Math.round((r.left - bounds.left) / bounds.scale));
+  const sy = Math.max(0, Math.round((r.top - bounds.top) / bounds.scale));
+  const sw = Math.max(1, Math.min(bounds.naturalWidth - sx, Math.round(r.width / bounds.scale)));
+  const sh = Math.max(1, Math.min(bounds.naturalHeight - sy, Math.round(r.height / bounds.scale)));
+
+  try {
+    const img = await loadImageElement(sourceData.dataUrl);
+    const canvas = document.createElement("canvas");
+    canvas.width = sw;
+    canvas.height = sh;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, sw, sh);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    let mimeType = sourceData.mimeType === "image/png" ? "image/png" : "image/jpeg";
+    let blob = await canvasToBlob(canvas, mimeType, 0.92);
+    if (mimeType === "image/png" && blob.size > 1.5 * 1024 * 1024) {
+      mimeType = "image/jpeg";
+      blob = await canvasToBlob(canvas, mimeType, 0.88);
+    }
+    const base64 = await blobToBase64(blob);
+    const cropped = {
+      base64,
+      mimeType,
+      dataUrl: `data:${mimeType};base64,${base64}`,
+      width: sw,
+      height: sh,
+      bytes: blob.size,
+      name: sourceData.name || "cropped",
+    };
+
+    state.pendingImage = cropped;
+    state.isCropped = true;
+    el.previewImg.src = cropped.dataUrl;
+    el.previewInfo.textContent = `${previewInfoText(cropped)} · برش‌خورده`;
+    resetExtractErrorAndResult();
+    exitCropMode({ restorePreview: false });
+    showToast("ناحیهٔ انتخاب‌شده برش خورد؛ آمادهٔ استخراج متن.");
+  } catch {
+    showToast("برش تصویر ناموفق بود. دوباره تلاش کنید.", "error");
+  }
+}
+
+function restoreFullImage() {
+  if (state.busy || !state.originalImage) return;
+  state.pendingImage = state.originalImage;
+  state.isCropped = false;
+  el.previewImg.src = state.originalImage.dataUrl;
+  el.previewInfo.textContent = previewInfoText(state.originalImage);
+  resetExtractErrorAndResult();
+  exitCropMode({ restorePreview: false });
+  showToast("تصویر کامل بازگردانی شد.", "info");
+}
+
 async function resetExtraction() {
   if (state.busy) return;
   await flushResultEdit();
+  exitCropMode();
   state.pendingImage = null;
+  state.originalImage = null;
+  state.isCropped = false;
+  updateCropToolbar();
   el.previewImg.removeAttribute("src");
   setPreviewVisible(false);
   el.extractBar.hidden = true;
@@ -1147,10 +1323,14 @@ async function applyImageFile(file) {
   try {
     const prepared = await prepareImage(file);
     await flushResultEdit();
+    exitCropMode();
     state.pendingImage = prepared;
+    state.originalImage = prepared;
+    state.isCropped = false;
     el.previewImg.src = prepared.dataUrl;
     el.previewImg.alt = `پیش‌نمایش تصویر ${prepared.name}`;
     el.previewInfo.textContent = previewInfoText(prepared);
+    updateCropToolbar();
     setPreviewVisible(true);
     el.extractBar.hidden = false;
     resetExtractErrorAndResult();
@@ -1516,6 +1696,64 @@ function bindEvents() {
     }
   });
 
+  // ---- crop tool event bindings ----
+  el.cropToggleBtn.addEventListener("click", enterCropMode);
+  el.cancelCropBtn.addEventListener("click", () => exitCropMode({ restorePreview: true }));
+  el.applyCropBtn.addEventListener("click", applyCropSelection);
+  el.restoreImageBtn.addEventListener("click", restoreFullImage);
+
+  el.cropOverlay.addEventListener("pointerdown", (event) => {
+    if (!state.cropMode || state.busy) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const bounds = getRenderedImageBounds();
+    if (!bounds) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const x = Math.min(bounds.right, Math.max(bounds.left, event.clientX - bounds.frameRect.left));
+    const y = Math.min(bounds.bottom, Math.max(bounds.top, event.clientY - bounds.frameRect.top));
+    state.cropDragging = true;
+    state.cropStart = { x, y };
+    state.cropRect = { left: x, top: y, width: 0, height: 0 };
+    el.cropOverlay.setPointerCapture?.(event.pointerId);
+    renderCropSelection();
+  });
+
+  el.cropOverlay.addEventListener("pointermove", (event) => {
+    if (!state.cropDragging || !state.cropStart) return;
+    const bounds = getRenderedImageBounds();
+    if (!bounds) return;
+    event.preventDefault();
+    const x = Math.min(bounds.right, Math.max(bounds.left, event.clientX - bounds.frameRect.left));
+    const y = Math.min(bounds.bottom, Math.max(bounds.top, event.clientY - bounds.frameRect.top));
+    state.cropRect = {
+      left: Math.min(state.cropStart.x, x),
+      top: Math.min(state.cropStart.y, y),
+      width: Math.abs(x - state.cropStart.x),
+      height: Math.abs(y - state.cropStart.y),
+    };
+    renderCropSelection();
+  });
+
+  const endCropDrag = (event) => {
+    if (!state.cropDragging) return;
+    state.cropDragging = false;
+    state.cropStart = null;
+    if (event?.pointerId != null) {
+      try {
+        el.cropOverlay.releasePointerCapture?.(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (state.cropRect && (state.cropRect.width < MIN_CROP_PX || state.cropRect.height < MIN_CROP_PX)) {
+      state.cropRect = null;
+    }
+    renderCropSelection();
+  };
+
+  el.cropOverlay.addEventListener("pointerup", endCropDrag);
+  el.cropOverlay.addEventListener("pointercancel", endCropDrag);
+
   // ---- editable result ----
   el.resultText.addEventListener("input", scheduleResultEdit);
   el.resultText.addEventListener("blur", () => {
@@ -1655,10 +1893,30 @@ function registerServiceWorker() {
     console.info("Service worker needs HTTPS or localhost; installability is disabled on plain HTTP.");
     return;
   }
+
+  // Auto-refresh installed PWA when a new service worker version takes control.
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((error) => {
-      console.warn("Service worker registration failed:", error?.message || error);
-    });
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((registration) => {
+        registration.update().catch(() => {});
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            registration.update().catch(() => {});
+          }
+        });
+      })
+      .catch((error) => {
+        console.warn("Service worker registration failed:", error?.message || error);
+      });
   });
 }
 
@@ -1703,6 +1961,35 @@ async function init() {
   }
   if (!state.settings.apiKey && !firstRunDone) {
     setTimeout(() => openSettings({ focusKey: true }), 400);
+  }
+  // Handle share-target redirect: read cached shared image, immediately delete it, then load.
+  const shareParams = new URLSearchParams(location.search);
+  if (shareParams.get("shared") === "1" && "caches" in window) {
+    try {
+      const cache = await caches.open("i2t-share-temp");
+      const cachedResponse = await cache.match("./__shared_image__");
+      if (cachedResponse) {
+        const blob = await cachedResponse.blob();
+        const encodedName = cachedResponse.headers.get("X-File-Name") || "shared.png";
+        let fileName = "shared.png";
+        try {
+          fileName = decodeURIComponent(encodedName);
+        } catch {
+          fileName = "shared.png";
+        }
+        const fileType = blob.type || cachedResponse.headers.get("Content-Type") || "image/png";
+        await cache.delete("./__shared_image__");
+        const file = new File([blob], fileName, { type: fileType });
+        switchTab("extract");
+        await applyImageFile(file);
+      } else {
+        await cache.delete("./__shared_image__");
+      }
+    } catch (error) {
+      console.warn("Failed to process shared image:", error);
+    } finally {
+      history.replaceState({}, document.title, "./?action=extract");
+    }
   }
   if (window.matchMedia("(display-mode: standalone)").matches) {
     document.body.classList.add("is-standalone");
