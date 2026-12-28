@@ -216,11 +216,27 @@
           </div>
 
           <div id="dropPreview" class="drop-preview" hidden>
-            <div class="preview-frame">
-              <img id="previewImg" alt="پیش‌نمایش تصویر انتخاب‌شده">
+            <div class="preview-frame" id="previewFrame">
+              <img id="previewImg" alt="پیش‌نمایش تصویر انتخاب‌شده" draggable="false">
+              <div id="cropOverlay" class="crop-overlay" hidden>
+                <div id="cropSelection" class="crop-selection" hidden></div>
+              </div>
               <button id="removeImageBtn" class="icon-circle preview-remove" type="button" title="حذف تصویر" aria-label="حذف تصویر">
                 <svg class="icon"><use href="#i-x"/></svg>
               </button>
+            </div>
+            <p id="cropHint" class="crop-hint" hidden>با انگشت یا ماوس روی متن موردنظر کادر بکشید، سپس «اعمال برش» را بزنید.</p>
+            <div class="crop-toolbar">
+              <button id="cropToggleBtn" class="btn btn-secondary btn-sm" type="button">
+                <svg class="icon"><use href="#i-scan"/></svg>
+                <span>برش ناحیه</span>
+              </button>
+              <button id="applyCropBtn" class="btn btn-primary btn-sm" type="button" hidden disabled>
+                <svg class="icon"><use href="#i-check"/></svg>
+                <span>اعمال برش</span>
+              </button>
+              <button id="cancelCropBtn" class="btn btn-ghost btn-sm" type="button" hidden>لغو برش</button>
+              <button id="restoreImageBtn" class="btn btn-link btn-sm" type="button" hidden>بازگردانی تصویر کامل</button>
             </div>
             <div class="preview-meta">
               <span id="previewInfo" class="meta"></span>
