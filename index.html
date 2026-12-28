@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>تاریخچه متن‌ها — Image to Text</title>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="استخراج متن از تصویر با هوش مصنوعی Gemini و نگه‌داری یادداشت‌ها روی همین دستگاه. بدون سرور، فقط برای استفادهٔ شخصی.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F4F6FB" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="متن از تصویر">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="preload" href="./fonts/Vazirmatn-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body data-tab="notes">
+
+  <!-- ============ icon sprite (inline, no external requests) ============ -->
+  <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="i-logo" viewBox="0 0 64 64">
+      <rect x="2" y="2" width="60" height="60" rx="16" fill="#2563EB"/>
+      <g fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M15 22v-5a2 2 0 0 1 2-2h5"/><path d="M49 22v-5a2 2 0 0 0-2-2h-5"/>
+        <path d="M15 42v5a2 2 0 0 0 2 2h5"/><path d="M49 42v5a2 2 0 0 1-2 2h-5"/>
+        <path d="M24 27h16"/><path d="M24 32h16"/><path d="M24 37h9"/>
+      </g>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L6 21"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2H9V4zM9 11h6M9 15h4"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9L11 3z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 16.5h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.3 6.5C3.6 8.3 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 4.6-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
+    <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4-2.4M19 12.5a10 10 0 0 0-3.2-2.2M2 9a15 15 0 0 1 4.2-2.8M22 9a15 15 0 0 0-12.3-3.9M12 20h.01"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">پرش به محتوای اصلی</a>
+
+  <!-- ============ top bar ============ -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-logo"/></svg>
+        <div class="brand-text">
+          <h1 id="brandTitle">تاریخچه متن‌ها</h1>
+          <p id="brandSubtitle">متن‌های استخراج‌شده از تصویر — سریع، مرتب و همیشه در دسترس</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="countPill" class="pill" aria-live="polite">—</span>
+        <button id="installBtn" class="btn btn-icon" type="button" title="نصب برنامه روی دستگاه" aria-label="نصب برنامه روی دستگاه" hidden>
+          <svg class="icon"><use href="#i-download"/></svg>
+        </button>
+        <button id="notesBtn" class="btn btn-ghost topbar-notes" type="button" hidden>
+          <svg class="icon"><use href="#i-list"/></svg>
+          <span>یادداشت‌ها</span>
+        </button>
+        <button id="newExtractBtn" class="btn btn-primary topbar-new" type="button">
+          <svg class="icon"><use href="#i-plus"/></svg>
+          <span>استخراج متن جدید</span>
+        </button>
+        <button id="settingsBtn" class="btn btn-secondary btn-settings" type="button" aria-label="تنظیمات">
+          <svg class="icon"><use href="#i-settings"/></svg>
+          <span class="btn-label">تنظیمات</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="offlineBanner" class="offline-banner" role="status" hidden>
+    <svg class="icon"><use href="#i-wifi-off"/></svg>
+    <span>اتصال اینترنت قطع است. یادداشت‌های ذخیره‌شده در دسترس‌اند، اما برای استخراج متن به اینترنت نیاز دارید.</span>
+  </div>
+
+  <main id="main" class="main">
+
+    <!-- ============ notes workspace ============ -->
+    <section id="notesView" class="notes-view" data-mobile="list" aria-label="یادداشت‌ها">
+
+      <aside class="panel list-panel" aria-label="فهرست یادداشت‌ها">
+        <div class="search-box">
+          <svg class="icon search-icon"><use href="#i-search"/></svg>
+          <input id="searchInput" type="search" placeholder="جستجو در یادداشت‌ها…" aria-label="جستجو در یادداشت‌ها" autocomplete="off" spellcheck="false">
+          <kbd class="search-kbd" aria-hidden="true">Ctrl F</kbd>
+        </div>
+
+        <div class="list-scroll" id="listScroll">
+          <div id="notesList" class="notes-list" role="listbox" aria-label="یادداشت‌ها"></div>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-glyph"><svg class="icon"><use href="#i-note"/></svg></div>
+            <h2>هنوز یادداشتی ثبت نشده است</h2>
+            <p>ناحیه‌ای از صفحه را انتخاب کنید تا متن آن همین‌جا به‌صورت یادداشت ذخیره شود. روی گوشی هم می‌توانید از دوربین یا گالری عکس بگیرید.</p>
+            <button id="emptyExtractBtn" class="btn btn-primary" type="button">
+              <svg class="icon"><use href="#i-sparkles"/></svg>
+              <span>استخراج اولین متن</span>
+            </button>
+          </div>
+
+          <div id="noResultsState" class="empty-state" hidden>
+            <div class="empty-glyph"><svg class="icon"><use href="#i-search"/></svg></div>
+            <h2>نتیجه‌ای پیدا نشد</h2>
+            <p id="noResultsText">عبارت دیگری را جستجو کنید یا فیلتر جستجو را پاک کنید.</p>
+            <button id="clearSearchBtn" class="btn btn-secondary" type="button">پاک‌کردن جستجو</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="panel detail-panel" id="detailPanel" aria-label="متن یادداشت">
+        <div class="detail-head">
+          <button id="backBtn" class="btn btn-ghost mobile-back" type="button">
+            <svg class="icon"><use href="#i-arrow-right"/></svg>
+            <span>یادداشت‌ها</span>
+          </button>
+          <div class="detail-title">
+            <h2>متن یادداشت</h2>
+            <p id="detailMeta" class="meta"></p>
+          </div>
+          <div class="detail-actions">
+            <span id="copyStatus" class="status-inline" role="status"></span>
+            <button id="copyNoteBtn" class="btn btn-primary" type="button">
+              <svg class="icon"><use href="#i-copy"/></svg>
+              <span>کپی متن</span>
+            </button>
+            <button id="deleteNoteBtn" class="btn btn-danger" type="button">
+              <svg class="icon"><use href="#i-trash"/></svg>
+              <span>حذف</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="noteBody" class="note-body" tabindex="0" dir="auto" aria-label="متن کامل یادداشت"></div>
+
+        <div id="detailEmpty" class="detail-empty">
+          <div class="empty-glyph soft"><svg class="icon"><use href="#i-note"/></svg></div>
+          <h3>متن یادداشت اینجا نمایش داده می‌شود</h3>
+          <p>یک یادداشت را از فهرست انتخاب کنید تا متن کامل آن را ببینید، دوباره کپی کنید یا حذفش کنید.</p>
+        </div>
+
+        <div class="detail-foot">
+          <p class="privacy-line">
+            <svg class="icon"><use href="#i-lock"/></svg>
+            <span>یادداشت‌ها فقط روی همین دستگاه ذخیره می‌شوند؛ تصویر شما پس از استخراج نگه داشته نمی‌شود.</span>
+          </p>
+          <button id="clearAllBtn" class="btn btn-link danger-link" type="button">پاک‌کردن همهٔ یادداشت‌ها</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ extract workspace ============ -->
+    <section id="extractView" class="extract-view" aria-label="استخراج متن از تصویر" hidden>
+      <div class="extract-card panel">
+        <div class="extract-head">
+          <div>
+            <span class="eyebrow"><svg class="icon"><use href="#i-sparkles"/></svg> استخراج هوشمند</span>
+            <h2>متن را از تصویر بیرون بکشید</h2>
+            <p>عکس بگیرید، از گالری انتخاب کنید یا تصویر را بچسبانید؛ متن فارسی و انگلیسی با حفظ ساختار و نیم‌فاصله استخراج می‌شود.</p>
+          </div>
+        </div>
+
+        <div id="keyCallout" class="callout callout-accent" hidden>
+          <svg class="icon"><use href="#i-info"/></svg>
+          <div class="callout-body">
+            <strong>برای شروع، کلید API را وارد کنید</strong>
+            <p>کلید رایگان Gemini را از AI Studio بگیرید و در تنظیمات ذخیره کنید. کلید فقط روی همین دستگاه می‌ماند.</p>
+          </div>
+          <button id="calloutSettingsBtn" class="btn btn-secondary" type="button">باز کردن تنظیمات</button>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="انتخاب یا رها کردن تصویر">
+          <div id="dropIdle" class="drop-idle">
+            <div class="drop-glyph"><svg class="icon"><use href="#i-upload"/></svg></div>
+            <h3>تصویر را اینجا رها کنید</h3>
+            <p>یا از دوربین / گالری انتخاب کنید — JPEG، PNG، WebP یا HEIC</p>
+            <div class="drop-actions">
+              <button id="cameraBtn" class="btn btn-primary" type="button">
+                <svg class="icon"><use href="#i-camera"/></svg>
+                <span>گرفتن عکس با دوربین</span>
+              </button>
+              <button id="galleryBtn" class="btn btn-secondary" type="button">
+                <svg class="icon"><use href="#i-image"/></svg>
+                <span>انتخاب از گالری</span>
+              </button>
+              <button id="pasteBtn" class="btn btn-ghost" type="button" hidden>
+                <svg class="icon"><use href="#i-clipboard"/></svg>
+                <span>چسباندن از کلیپ‌بورد</span>
+              </button>
+            </div>
+            <p class="drop-hint"><svg class="icon"><use href="#i-lock"/></svg> تصویر فقط در حافظهٔ دستگاه پردازش و مستقیماً به Google Gemini ارسال می‌شود.</p>
+          </div>
+
+          <div id="dropPreview" class="drop-preview" hidden>
+            <div class="preview-frame">
+              <img id="previewImg" alt="پیش‌نمایش تصویر انتخاب‌شده">
+              <button id="removeImageBtn" class="icon-circle preview-remove" type="button" title="حذف تصویر" aria-label="حذف تصویر">
+                <svg class="icon"><use href="#i-x"/></svg>
+              </button>
+            </div>
+            <div class="preview-meta">
+              <span id="previewInfo" class="meta"></span>
+              <button id="changeImageBtn" class="btn btn-link" type="button">انتخاب تصویر دیگر</button>
+            </div>
+          </div>
+        </div>
+
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <input id="galleryInput" type="file" accept="image/*" hidden>
+
+        <div id="extractBar" class="extract-bar" hidden>
+          <button id="extractBtn" class="btn btn-primary btn-lg" type="button">
+            <svg class="icon"><use href="#i-sparkles"/></svg>
+            <span>استخراج متن</span>
+          </button>
+          <button id="cancelExtractBtn" class="btn btn-secondary btn-lg" type="button" hidden>
+            <svg class="icon"><use href="#i-x"/></svg>
+            <span>لغو</span>
+          </button>
+          <p id="extractStatus" class="extract-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="extractError" class="callout callout-error" role="alert" hidden>
+          <svg class="icon"><use href="#i-alert"/></svg>
+          <div class="callout-body">
+            <strong id="extractErrorTitle">استخراج ناموفق بود</strong>
+            <p id="extractErrorText"></p>
+          </div>
+          <button id="retryExtractBtn" class="btn btn-secondary" type="button">تلاش دوباره</button>
+        </div>
+
+        <div id="resultCard" class="result-card" hidden>
+          <div class="result-head">
+            <div class="result-title">
+              <span class="success-dot"><svg class="icon"><use href="#i-check"/></svg></span>
+              <div>
+                <h3>متن استخراج شد</h3>
+                <p id="resultMeta" class="meta"></p>
+              </div>
+            </div>
+            <div class="result-actions">
+              <button id="copyResultBtn" class="btn btn-primary" type="button">
+                <svg class="icon"><use href="#i-copy"/></svg>
+                <span>کپی متن</span>
+              </button>
+              <button id="newImageBtn" class="btn btn-secondary" type="button">
+                <svg class="icon"><use href="#i-plus"/></svg>
+                <span>تصویر جدید</span>
+              </button>
+            </div>
+          </div>
+          <label class="sr-only" for="resultText">متن استخراج‌شده (قابل ویرایش)</label>
+          <textarea id="resultText" class="result-text" rows="8" dir="auto" spellcheck="false"></textarea>
+          <div class="result-foot">
+            <span id="resultHint" class="hint"></span>
+            <button id="resultToNotesBtn" class="btn btn-link" type="button">دیدن در یادداشت‌ها</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ mobile bottom navigation ============ -->
+  <nav class="bottom-nav" aria-label="ناوبری اصلی">
+    <button class="nav-item is-active" type="button" data-tab-target="notes" aria-current="page">
+      <svg class="icon"><use href="#i-list"/></svg>
+      <span>یادداشت‌ها</span>
+    </button>
+    <button class="nav-item" type="button" data-tab-target="extract">
+      <span class="nav-glyph"><svg class="icon"><use href="#i-sparkles"/></svg></span>
+      <span>استخراج جدید</span>
+    </button>
+  </nav>
+
+  <!-- ============ settings dialog ============ -->
+  <dialog id="settingsDialog" class="sheet-dialog" aria-labelledby="settingsTitle">
+    <form id="settingsForm" class="sheet" novalidate>
+      <header class="sheet-head">
+        <div class="sheet-title">
+          <svg class="brand-logo small" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-logo"/></svg>
+          <div>
+            <h2 id="settingsTitle">تنظیمات</h2>
+            <p>کلید API، مدل و تاریخچه را اینجا تنظیم کنید</p>
+          </div>
+        </div>
+        <button id="settingsCloseBtn" class="icon-btn" type="button" aria-label="بستن تنظیمات">
+          <svg class="icon"><use href="#i-x"/></svg>
+        </button>
+      </header>
+
+      <div class="sheet-body">
+        <section class="form-card">
+          <h3 class="form-card-title">اتصال به Gemini</h3>
+          <div class="notice">
+            <svg class="icon"><use href="#i-info"/></svg>
+            <p>تصویر شما برای پردازش مستقیماً از همین مرورگر به Google Gemini ارسال می‌شود و روی هیچ سرور واسطی ذخیره نمی‌شود. در سرویس رایگان گوگل ممکن است محتوای ارسالی برای بهبود محصولات استفاده شود؛ اسناد محرمانه را با کلید رایگان ارسال نکنید.</p>
+          </div>
+
+          <div class="field">
+            <label for="apiKeyInput">کلید API</label>
+            <div class="input-group">
+              <input id="apiKeyInput" type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="کلید API را وارد کنید">
+              <button id="toggleKeyBtn" class="btn btn-ghost input-addon" type="button" aria-label="نمایش کلید" title="نمایش کلید">
+                <svg class="icon"><use href="#i-eye"/></svg>
+              </button>
+            </div>
+            <p class="hint">کلید رایگان را از <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> بگیرید. کلید فقط در حافظهٔ همین مرورگر ذخیره می‌شود.</p>
+            <div class="test-row">
+              <button id="testBtn" class="btn btn-secondary btn-sm" type="button">
+                <svg class="icon"><use href="#i-refresh"/></svg>
+                <span>تست اتصال</span>
+              </button>
+              <span id="testStatus" class="status-inline" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="modelSelect">مدل</label>
+            <div class="select-wrap">
+              <select id="modelSelect"></select>
+              <svg class="icon select-chevron"><use href="#i-chevron-down"/></svg>
+            </div>
+            <input id="customModelInput" class="custom-model" type="text" dir="ltr" placeholder="شناسهٔ مدل دلخواه، مثلاً gemini-2.5-flash" aria-label="شناسهٔ مدل سفارشی" autocomplete="off" spellcheck="false" hidden>
+            <p id="modelNote" class="hint"></p>
+          </div>
+        </section>
+
+        <section class="form-card">
+          <h3 class="form-card-title">یادداشت‌ها و رفتار</h3>
+
+          <div class="field field-row">
+            <div>
+              <label for="historyLimitInput">تعداد یادداشت‌های تاریخچه</label>
+              <p id="limitHint" class="hint">پیش‌فرض ۱۰۰ یادداشت؛ قدیمی‌ترها خودکار حذف می‌شوند.</p>
+            </div>
+            <div class="stepper" role="group" aria-label="تعداد یادداشت‌های تاریخچه">
+              <button id="limitPlus" type="button" aria-label="افزایش">+</button>
+              <input id="historyLimitInput" type="number" min="0" max="1000" step="10" inputmode="numeric" aria-label="حداکثر تعداد یادداشت‌ها">
+              <button id="limitMinus" type="button" aria-label="کاهش">−</button>
+            </div>
+          </div>
+
+          <div class="field field-row switch-row">
+            <div>
+              <label for="normalizeToggle">تبدیل حروف عربی به فارسی</label>
+              <p class="hint">حروف «ي» و «ك» عربی به «ی» و «ک» فارسی تبدیل می‌شوند؛ نیم‌فاصله‌ها دست‌نخورده می‌مانند.</p>
+            </div>
+            <label class="switch">
+              <input id="normalizeToggle" type="checkbox">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="privacy-card">
+          <svg class="icon"><use href="#i-lock"/></svg>
+          <div>
+            <strong>حریم خصوصی شما</strong>
+            <p>این نسخه سرور جداگانه ندارد: کلید API، تنظیمات و یادداشت‌ها فقط در همین مرورگر (روی همین دستگاه) ذخیره می‌شوند. با گذاشتن سقف روی ۰، تاریخچه غیرفعال می‌شود و هیچ متنی نگه داشته نمی‌شود. تصویر پس از استخراج نگه داشته نمی‌شود.</p>
+          </div>
+        </section>
+
+        <details class="install-help">
+          <summary><svg class="icon"><use href="#i-download"/></svg> نصب روی گوشی (اندروید و آیفون)</summary>
+          <div class="install-help-body">
+            <p><strong>اندروید (Chrome):</strong> منوی مرورگر (⋮) را باز کنید و «افزودن به صفحهٔ اصلی» یا «نصب برنامه» را بزنید.</p>
+            <p><strong>آیفون (Safari):</strong> دکمهٔ اشتراک‌گذاری (↑ در کادر) را بزنید و «Add to Home Screen» را انتخاب کنید.</p>
+            <p>بعد از نصب، برنامه مثل یک اپلیکیشن مستقل باز می‌شود و حتی بدون اینترنت هم رابط آن در دسترس است (برای استخراج متن، اینترنت لازم است).</p>
+          </div>
+        </details>
+      </div>
+
+      <footer class="sheet-foot">
+        <button id="settingsCancelBtn" class="btn btn-secondary" type="button">انصراف</button>
+        <button id="settingsSaveBtn" class="btn btn-primary" type="submit">ذخیره</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ confirmation dialog ============ -->
+  <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle">
+    <form method="dialog" class="confirm-card">
+      <div class="confirm-icon"><svg class="icon"><use href="#i-alert"/></svg></div>
+      <h2 id="confirmTitle">تأیید</h2>
+      <p id="confirmText"></p>
+      <div class="confirm-actions">
+        <button id="confirmCancelBtn" class="btn btn-secondary" type="button">انصراف</button>
+        <button id="confirmOkBtn" class="btn btn-danger-solid" type="button">تأیید</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- toast + screen-reader live region -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <svg class="icon toast-icon"><use href="#i-check"/></svg>
+    <span id="toastText"></span>
+  </div>
+  <div id="srLive" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
