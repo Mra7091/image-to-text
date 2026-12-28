@@ -2263,6 +2263,56 @@ dialog {
 }
 
 /* ==========================================================================
+   crop tool overlay (drag-to-select region on preview image)
+   ========================================================================== */
+
+.preview-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.crop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.crop-selection {
+  position: absolute;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.5);
+  pointer-events: none;
+}
+
+.crop-hint {
+  margin: 8px 0 0;
+  color: var(--accent);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.crop-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.crop-overlay[hidden],
+.crop-selection[hidden],
+.crop-hint[hidden],
+.crop-toolbar button[hidden] {
+  display: none !important;
+}
+
+/* ==========================================================================
    accessibility: reduce motion
    ========================================================================== */
 
